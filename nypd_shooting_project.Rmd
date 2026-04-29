@@ -1,0 +1,116 @@
+---
+title: "NYPD Shooting Data"
+author: "S.Ellison"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Introduction
+
+This report will look into shooting incidents reported in the NYPD data base. For the data, we are using the file called 'NYPD Shooting Incident Data (Historic)' We will look to see if there are any pasterns that can be discovered in the data.
+
+## Load packages and import the data set
+
+The below loads the packages used and imports the data set. The data set contains information from the NYPD on shooting incidents related to the victim, the shooter, the location and time of the incident.
+
+```{r}
+library(tidyverse)
+library(lubridate)
+library(naniar)
+
+url <- "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
+shoot <- read_csv(url)
+
+```
+
+## Tidy and transform the data
+
+```{r}
+shoot_clean <- shoot %>%
+  # Remove columns with extreme missingness or not needed for non-spatial analysis
+  select(
+    -INCIDENT_KEY, -PRECINCT, -JURISDICTION_CODE,
+    -X_COORD_CD, -Y_COORD_CD, -Latitude, -Longitude, -Lon_Lat,
+    -LOCATION_DESC, -LOC_CLASSFCTN_DESC, -LOC_OF_OCCUR_DESC
+  ) %>%
+  mutate(
+    OCCUR_DATE = mdy(OCCUR_DATE),
+    OCCUR_TIME = hms(OCCUR_TIME),
+    year = year(OCCUR_DATE),
+    month = floor_date(OCCUR_DATE, "month"),
+    hour = hour(OCCUR_TIME),
+    BORO = as.factor(BORO),
+    STATISTICAL_MURDER_FLAG = factor(if_else(STATISTICAL_MURDER_FLAG, "Yes", "No")),
+    across(contains("AGE_GROUP"), as.factor),
+    across(c(PERP_SEX, PERP_RACE, VIC_SEX, VIC_RACE), as.factor)
+  )
+
+```
+
+## Summary of data set 
+
+Below is a summary of the cleaned data. There are a few missing data points. For the analysis that I will be doing, there is no missing data for the borough or year. The data for the age of the victim does have some missing values, but I just grouped these into a different factor of unknown.
+
+```{r}
+summary(shoot_clean)
+```
+
+## Visualizations 
+
+### Shooting incidents by year
+
+```{r}
+shoot_clean %>%
+  count(year) %>%
+  ggplot(aes(year, n)) +
+  geom_line(linewidth = 1.2, color = "blue") +
+  labs(title = "NYC Shooting Incidents per Year",
+       x = "Year", y = "Number of Incidents")
+
+```
+
+As we can see in the above graph, the amount of shootings changes greatly year after year. It looked as if the data was trending down going into 2020 and then shot up for a couple years. The increase happened in the years 2020 through 2022. After these years, it seems that the shooting incident total is back on the way down to pre-2020 numbers.
+
+### Incidents by borough
+
+```{r}
+shoot_clean %>%
+  count(BORO) %>%
+  ggplot(aes(BORO, n, fill = BORO)) +
+  geom_col() +
+  theme(legend.position = "none") +
+  labs(title = "Incidents by Borough", x = "Borough", y = "Count")
+
+```
+
+As we see in the graph for incidents by borough, we see that Brooklyn and the Bronx are responsible for a vast majority of the shooting incidents, while Staten Island accounts for a small amount of the total.
+
+### Victim age distribution
+
+```{r}
+ggplot(shoot_clean, aes(VIC_AGE_GROUP)) +
+  geom_bar(fill = "red") +
+  labs(title = "Victim Age Group Distribution",
+       x = "Age Group", y = "Count")
+
+```
+
+Above is a plot of the age groups for the victims of the reported shooting incidents. We see that most of the victims are in the age range of 18 to 44. There are a very small amount of unknowns for the victim age in the data set, and this would not sway the overall distribution of the victim age.
+
+# Conclusion
+
+As we see, the total number of shooting incidents seems to be trending down. There was a 3 year spike in numbers from 2020-2023. This has a possible correlation to COVID. Would need additional years data to see if this downward trend is something that continues.
+
+Brooklyn and the Bronx have the most shooting incidents, while Staten Island has the least. This is by total incidents and not adjusted by population. With that said, the Queens and Manhattan have a larger population than the Bronx. So this is not entirely dependent on population, and there is likely a different underlying issue as to why some boroughs have a higher amount of shooting incidents, though, population likely does have an impact somewhat.
+
+Most of the shooting victims are between the ages of 18 and 44. Over 65 is a very small population of shooting victims. Under 18 likely should be split further. It would likely be best to have this group split as something like 13-18 and under 13. But this is likely due to some reporting conditions when minors are involved.
+
+## Bias
+
+There is likely bias in the different precincts and boroughs. There are likely differences in how the incidents are reported. Also, incidents where the victim lives or dies could be reported differently.
+
+Overall in the reporting above, there is not much room for additional bias. The year, borough, and age of the victim, are things that would be more difficult to categorize incorrectly, but it is still a possibility.
